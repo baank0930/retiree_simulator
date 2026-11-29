@@ -547,6 +547,16 @@
         </div>
       </div>
 
+      <!-- 3b. Cash Reserve (split from initial principal) -->
+      <div class="slider-block">
+        <div class="sl-head">
+          <span class="sl-label">🏦 現金リザーブ（初期元本の割合・生活費の初期カバー）</span>
+          <span class="sl-val" id="lbl-reserve">20% ／ $200,000</span>
+        </div>
+        <input type="range" id="sl-reserve" min="0" max="50" step="5" value="20" oninput="runSim()">
+        <div class="sl-sub"><span>0% (全額投資)</span><span id="lbl-reserve-info">生活費を約 — 年分カバー</span><span>50% (半分リザーブ)</span></div>
+      </div>
+
       <!-- 4. Withdrawal Rule Selector (4 Couple Modes) -->
       <div style="font-size:12px;font-weight:800;color:var(--ink-sub);margin-bottom:5px;">🧭 引き出しルール（4方式切替）</div>
       <div class="seg-group cols-2">
@@ -724,6 +734,11 @@
           <div class="v" id="kpi-life">-</div>
           <div class="s" id="kpi-life-sub">-</div>
         </div>
+        <div class="kpi-card amber">
+          <div class="k">⑧ 現金リザーブ（初期割合・生活費カバー年数）</div>
+          <div class="v" id="kpi-reserve">-</div>
+          <div class="s" id="kpi-reserve-sub">-</div>
+        </div>
       </div>
 
       <!-- Chart 1: 30-Year Balance Trajectory vs Principal Target Line -->
@@ -788,6 +803,7 @@
             <th style="color:#047857;">非課税ETF売却</th>
             <th style="color:#7c3aed;">年金・一括<br>(元本に組み込み)</th>
             <th style="color:#b45309;">介護加算</th>
+            <th style="color:#0e7490;">現金リザーブ<br>残高 (中央値)</th>
             <th style="background:#ecfdf5;color:#065f46;">年間手取り額 (中央値)</th>
             <th style="background:#ecfdf5;color:#065f46;">月額換算 (USD / JPY)</th>
             <th>期末残高 (中央値)</th>
@@ -940,6 +956,7 @@
     document.getElementById('sl-yield').value = 13.91;
     document.getElementById('sl-vol').value = 7.2;
     document.getElementById('sl-cap').value = 1000000;
+    document.getElementById('sl-reserve').value = 20;
     document.getElementById('sl-fix').value = 45000;
     document.getElementById('sl-sweep').value = 55;
     document.getElementById('sl-pct').value = 6.0;
@@ -960,7 +977,10 @@
   // Core Monte Carlo evaluator (supports sampleN=2000 for main KPIs & sampleN=400 for ultra-fast 60fps solvers/curves)
   function evalMonteCarlo(params, fullTrack, sampleN = MC_N) {
     const { cap, grossYld, vol, whtDrag, yrs, mode, fixBase, sweepRatio, pctRate, infRate,
-            startAge, penStart, penAmt, l1Age, l1Amt, l2Age, l2Amt, careAmt } = params;
+            startAge, penStart, penAmt, l1Age, l1Amt, l2Age, l2Amt, careAmt, reserveRatio } = params;
+    // Split initial principal into investment principal + cash reserve (cash earns 0%, only depletes)
+    const investCap = cap * (1.0 - reserveRatio);
+    const cashReserve0 = cap * reserveRatio;
     const netMu = grossYld - whtDrag;
     const logDrift = Math.log(Math.max(0.01, 1.0 + netMu)) - 0.5 * vol * vol;
 
@@ -978,7 +998,7 @@
       cf10Sample  = new Float64Array(sampleN);
       minCFSample = new Float64Array(sampleN);
       minCFSample.fill(1e15);
-      for (let s = 0; s < sampleN; s++) balPaths[0][s] = cap;
+      for (let s = 0; s < sampleN; s++) balPaths[0][s] = investCap;
     }
 
     const firstN = Math.min(10, yrs);
@@ -987,12 +1007,13 @@
     for (let t = 0; t < yrs; t++) {
       const infF = infRate === 0 ? 1.0 : Math.pow(1.0 + infRate, t);
       floorVals[t]  = fixBase * infF;
-      guardMults[t] = cap * infF * BUFFER_MULT;
+      guardMults[t] = investCap * infF * BUFFER_MULT;
     }
 
     const CARE_START = 80; // long-term care escalation kicks in from this age
     for (let s = 0; s < sampleN; s++) {
-      let b = cap;
+      let b = investCap;
+      let cashReserve = cashReserve0;
       let ruined = false;
       for (let t = 0; t < yrs; t++) {
         const floorNow = floorVals[t];
@@ -1026,13 +1047,15 @@
           tgtCF = (need > pCF ? need : pCF);
         }
 
-        // Portfolio-only withdrawal (external income already folded into principal)
-        const draw = tgtCF;
+        // Cash reserve covers the base need first; portfolio provides the remainder (incl. sweep bonus)
+        const fromReserve = Math.min(cashReserve, need);
+        cashReserve -= fromReserve;
+        const draw = Math.max(0, tgtCF - fromReserve);
         const actCF = bPre < draw ? bPre : draw;
         b = bPre > actCF ? (bPre - actCF) : 0;
-        if (b <= 100) ruined = true;
+        if (b <= 100 && cashReserve <= 0) ruined = true;
 
-        const received = actCF;
+        const received = actCF + fromReserve;
 
         if (fullTrack) {
           balPaths[t + 1][s] = b;
@@ -1046,7 +1069,7 @@
       }
       endBals[s] = b;
       if (ruined) ruinCnt++;
-      if (b >= cap * 0.999) keepCnt++;
+      if (b >= investCap * 0.999) keepCnt++;
     }
 
     return {
@@ -1067,6 +1090,9 @@
     const grossYld = parseFloat(document.getElementById('sl-yield').value) / 100.0;
     const vol      = parseFloat(document.getElementById('sl-vol').value) / 100.0;
     const cap      = parseFloat(document.getElementById('sl-cap').value);
+    const reserveRatio = parseFloat(document.getElementById('sl-reserve').value) / 100.0;
+    const investCap = cap * (1.0 - reserveRatio);
+    const cashReserveAmt = cap * reserveRatio;
     const fixBase  = parseFloat(document.getElementById('sl-fix').value);
     const sweepRat = parseFloat(document.getElementById('sl-sweep').value) / 100.0;
     const pctRate  = parseFloat(document.getElementById('sl-pct').value) / 100.0;
@@ -1109,6 +1135,17 @@
       ch.classList.toggle('active', parseFloat(ch.getAttribute('data-cap')) === cap);
     });
 
+    document.getElementById('lbl-reserve').textContent = `${Math.round(reserveRatio * 100)}% ／ ${fmtUSD(cashReserveAmt)}`;
+    // Years the cash reserve can cover base spending (deterministic estimate)
+    let reserveYears = 0;
+    {
+      let rr = cashReserveAmt, ff = fixBase;
+      while (rr >= ff && reserveYears < yrs) { rr -= ff; reserveYears++; ff *= (1.0 + infRate); }
+    }
+    document.getElementById('lbl-reserve-info').textContent = reserveRatio > 0
+      ? `生活費を約 ${reserveYears} 年分カバー ｜ 投資元本 ${fmtCompact(investCap)}`
+      : `全額投資（リザーブ0）｜ 投資元本 ${fmtCompact(investCap)}`;
+
     document.getElementById('lbl-fix').textContent = `${fmtUSD(fixBase)} /年`;
     document.getElementById('lbl-fix-mo').textContent = fmtUSD(fixBase / 12);
     document.getElementById('lbl-fix-hkd').textContent = `¥${Math.round((fixBase / 12) * JPY_RATE).toLocaleString()}`;
@@ -1132,7 +1169,8 @@
     const baseParams = {
       cap, grossYld, vol, whtDrag, yrs,
       mode: curWd, fixBase, sweepRatio: sweepRat, pctRate, infRate,
-      startAge, penStart, penAmt, l1Age, l1Amt, l2Age, l2Amt, careAmt
+      startAge, penStart, penAmt, l1Age, l1Amt, l2Age, l2Amt, careAmt,
+      reserveRatio
     };
     const res = evalMonteCarlo(baseParams, true);
 
@@ -1192,7 +1230,7 @@
     const minCFP10 = pctile(res.minCFSample, 0.10);
     const endMed   = medBal[yrs];
     const endP10   = p10Bal[yrs];
-    const keepRatio = (endMed / cap) * 100.0;
+    const keepRatio = (endMed / investCap) * 100.0;
 
     document.getElementById('kpi-surv-title').textContent = `① ${yrs}年間 元本生存確率 (枯渇ゼロ率)`;
     document.getElementById('kpi-surv').textContent = `${res.survPct.toFixed(1)}%`;
@@ -1207,7 +1245,7 @@
     document.getElementById('kpi-keep-title').textContent = `② 🎯 ${yrs}年後「元金以上キープ」達成率`;
     document.getElementById('kpi-keep').textContent = `${res.keepPct.toFixed(1)}%`;
     document.getElementById('kpi-keep').style.color = keepColor;
-    document.getElementById('kpi-keep-sub').textContent = `${keepBadge} (期末残高 ≧ ${fmtCompact(cap)})`;
+    document.getElementById('kpi-keep-sub').textContent = `${keepBadge} (期末投資残高 ≧ ${fmtCompact(investCap)})`;
 
     document.getElementById('kpi-cf10').textContent = `${fmtUSD(cf10Med)} /年`;
     document.getElementById('kpi-cf10-sub').textContent = `月 ${fmtUSD(cf10Med/12)} (約 ¥${Math.round((cf10Med/12)*JPY_RATE).toLocaleString()}/月)`;
@@ -1216,11 +1254,22 @@
     document.getElementById('kpi-cftot').textContent = fmtUSD(cfTotMed);
     document.getElementById('kpi-cftot-sub').textContent = `元金の ${(cfTotMed / cap).toFixed(2)}倍 を人生で消費 (P10累計: ${fmtCompact(cfTotP10)})`;
 
-    document.getElementById('kpi-bal-title').textContent = `⑤ ${yrs}年後 (${2026+yrs-1}末) 残存元本`;
+    document.getElementById('kpi-bal-title').textContent = `⑤ ${yrs}年後 (${2026+yrs-1}末) 投資残存元本・投資元金比`;
     document.getElementById('kpi-bal').textContent = `${fmtUSD(endMed)} (${keepRatio.toFixed(0)}%)`;
-    document.getElementById('kpi-bal-sub').textContent = `不運P10残高: ${fmtUSD(endP10)} (${((endP10/cap)*100).toFixed(0)}%)`;
+    document.getElementById('kpi-bal-sub').textContent = `不運P10残高: ${fmtUSD(endP10)} (${((endP10/investCap)*100).toFixed(0)}%)`;
 
     // Build Annual Median Table & WHT / Tax-Free Benefit Totals
+    // Deterministic cash-reserve path (cash earns 0%, only depletes covering base need)
+    const reservePath = [];
+    {
+      let rr = cashReserveAmt;
+      for (let t = 0; t < yrs; t++) {
+        const infF = infRate === 0 ? 1.0 : Math.pow(1.0 + infRate, t);
+        const need = fixBase * infF + (startAge + t >= 80 ? careAmt * infF : 0);
+        rr = Math.max(0, rr - need);
+        reservePath.push(rr);
+      }
+    }
     const tableRows = [];
     let sumWHT = 0, sumCapGainTaxSaved = 0;
     for (let t = 0; t < yrs; t++) {
@@ -1240,8 +1289,9 @@
         age: startAge + t,
         idx: t + 1,
         startB, nDiv, wht, sellETF, ext, care, cf, endB,
+        resBal: reservePath[t],
         total: cf,
-        keepPctRow: (endB / cap) * 100.0,
+        keepPctRow: (endB / investCap) * 100.0,
         p10End: p10Bal[t + 1]
       });
     }
@@ -1254,6 +1304,12 @@
     document.getElementById('kpi-life').textContent = `${lifeP.toFixed(1)}%`;
     document.getElementById('kpi-life-sub').textContent = `${startAge}歳→${startAge + yrs}歳 生存（簡易統計）`;
 
+    // 8) Cash reserve KPI
+    document.getElementById('kpi-reserve').textContent = `${Math.round(reserveRatio * 100)}% ／ ${fmtCompact(cashReserveAmt)}`;
+    document.getElementById('kpi-reserve-sub').textContent = reserveRatio > 0
+      ? `生活費を約 ${reserveYears} 年分カバー ｜ 投資元本 ${fmtCompact(investCap)}`
+      : `全額投資 ｜ 投資元本 ${fmtCompact(investCap)}`;
+
     // 5) Compute Sensitivity Curve across Gross Yields 3.5% .. 16.0% (step 0.5%)
     const sensPts = [];
     for (let gy = 0.035; gy <= 0.2001; gy += 0.005) {
@@ -1262,8 +1318,8 @@
     }
 
     // 6) Render All 3 SVG Charts + Annual Table
-    document.getElementById('ch1-title').textContent = `📈 ${yrs}年間の資産残高推移（モンテカルロ2,000通り ＆ 🎯初期元金 ${fmtCompact(cap)} キープ線）`;
-    renderBalanceSVG(yrs, cap, medBal, p10Bal, p75Bal, startAge);
+    document.getElementById('ch1-title').textContent = `📈 ${yrs}年間の資産残高推移（モンテカルロ2,000通り ＆ 🎯投資元金 ${fmtCompact(investCap)} キープ線）`;
+    renderBalanceSVG(yrs, investCap, medBal, p10Bal, p75Bal, startAge);
     renderSensitivitySVG(sensPts, grossYld * 100.0, res.survPct, res.keepPct);
     renderCFSVG(tableRows);
 
@@ -1278,6 +1334,7 @@
           <td style="color:#047857;font-weight:700;">${fmtUSD(r.sellETF)}</td>
           <td style="color:#7c3aed;font-weight:700;">${r.ext > 0 ? fmtUSD(r.ext) : '—'}</td>
           <td style="color:#b45309;font-weight:700;">${r.care > 0 ? fmtUSD(r.care) : '—'}</td>
+          <td style="color:#0e7490;font-weight:700;">${fmtUSD(r.resBal)}</td>
           <td style="background:#f0fdf4;color:#065f46;font-weight:800;">${fmtUSD(r.total)}</td>
           <td style="background:#f0fdf4;color:#065f46;">${fmtUSD(r.total/12)} <small style="color:#64748b;">(¥${Math.round((r.total/12)*JPY_RATE).toLocaleString()})</small></td>
           <td><strong>${fmtUSD(r.endB)}</strong></td>
@@ -1446,5 +1503,5 @@
   // Boot
   runSim();
 </script>
-</body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a61ddb2e0c4357b3',t:'MTc5NTkxNTkyMQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a61ddb2e0c4357b3',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
