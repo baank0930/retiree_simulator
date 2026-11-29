@@ -550,11 +550,15 @@
       <!-- 3b. Cash Reserve (split from initial principal) -->
       <div class="slider-block">
         <div class="sl-head">
-          <span class="sl-label">🏦 現金リザーブ（初期元本の割合・生活費の初期カバー）</span>
+          <span class="sl-label">🏦 現金リザーブ（初期元本の割合・別枠保管・運用しない）</span>
           <span class="sl-val" id="lbl-reserve">20% ／ $200,000</span>
         </div>
         <input type="range" id="sl-reserve" min="0" max="50" step="5" value="20" oninput="runSim()">
         <div class="sl-sub"><span>0% (全額投資)</span><span id="lbl-reserve-info">生活費を約 — 年分カバー</span><span>50% (半分リザーブ)</span></div>
+        <div class="seg-group cols-2" style="margin-top:6px;">
+          <button class="seg-btn green active" id="rsv-FIRST" onclick="setReserveMode('FIRST')">先：生活費をリザーブから先に引き出し</button>
+          <button class="seg-btn" id="rsv-LATER" onclick="setReserveMode('LATER')">後：投資を先に引き出し、リザーブは予備</button>
+        </div>
       </div>
 
       <!-- 4. Withdrawal Rule Selector (4 Couple Modes) -->
@@ -852,6 +856,7 @@
 
 <script>
   let curWd = 'SWEEP';
+  let curReserveMode = 'FIRST'; // FIRST: reserve covers base need first | LATER: portfolio first, reserve as backup
   const JPY_RATE = 150;  // 1 USD = 150 JPY (表示用。必要に応じ変更)
   const BUFFER_MULT = 1.08; // 8% cushion above principal before sweeping excess gains
 
@@ -952,6 +957,16 @@
     runSim();
   }
 
+  function setReserveMode(m) {
+    curReserveMode = m;
+    ['FIRST', 'LATER'].forEach(k => {
+      const btn = document.getElementById('rsv-' + k);
+      btn.classList.toggle('active', k === m);
+      btn.classList.toggle('green', k === m && k === 'FIRST');
+    });
+    runSim();
+  }
+
   function resetDefaults() {
     document.getElementById('sl-yield').value = 13.91;
     document.getElementById('sl-vol').value = 7.2;
@@ -977,7 +992,7 @@
   // Core Monte Carlo evaluator (supports sampleN=2000 for main KPIs & sampleN=400 for ultra-fast 60fps solvers/curves)
   function evalMonteCarlo(params, fullTrack, sampleN = MC_N) {
     const { cap, grossYld, vol, whtDrag, yrs, mode, fixBase, sweepRatio, pctRate, infRate,
-            startAge, penStart, penAmt, l1Age, l1Amt, l2Age, l2Amt, careAmt, reserveRatio } = params;
+            startAge, penStart, penAmt, l1Age, l1Amt, l2Age, l2Amt, careAmt, reserveRatio, reserveMode } = params;
     // Split initial principal into investment principal + cash reserve (cash earns 0%, only depletes)
     const investCap = cap * (1.0 - reserveRatio);
     const cashReserve0 = cap * reserveRatio;
@@ -1047,12 +1062,23 @@
           tgtCF = (need > pCF ? need : pCF);
         }
 
-        // Cash reserve covers the base need first; portfolio provides the remainder (incl. sweep bonus)
-        const fromReserve = Math.min(cashReserve, need);
-        cashReserve -= fromReserve;
-        const draw = Math.max(0, tgtCF - fromReserve);
-        const actCF = bPre < draw ? bPre : draw;
-        b = bPre > actCF ? (bPre - actCF) : 0;
+        // Cash reserve withdrawal order: FIRST = reserve covers base need first; LATER = portfolio first, reserve only as backup
+        let fromReserve = 0, draw = tgtCF, actCF;
+        if (reserveMode === 'LATER') {
+          // Portfolio draws first; reserve covers any shortfall when portfolio is insufficient
+          actCF = bPre < tgtCF ? bPre : tgtCF;
+          const shortfall = tgtCF - actCF;
+          fromReserve = Math.min(cashReserve, shortfall);
+          cashReserve -= fromReserve;
+          b = bPre > actCF ? (bPre - actCF) : 0;
+        } else {
+          // FIRST: reserve covers base need first; portfolio provides the remainder (incl. sweep bonus)
+          fromReserve = Math.min(cashReserve, need);
+          cashReserve -= fromReserve;
+          draw = Math.max(0, tgtCF - fromReserve);
+          actCF = bPre < draw ? bPre : draw;
+          b = bPre > actCF ? (bPre - actCF) : 0;
+        }
         if (b <= 100 && cashReserve <= 0) ruined = true;
 
         const received = actCF + fromReserve;
@@ -1136,15 +1162,16 @@
     });
 
     document.getElementById('lbl-reserve').textContent = `${Math.round(reserveRatio * 100)}% ／ ${fmtUSD(cashReserveAmt)}`;
-    // Years the cash reserve can cover base spending (deterministic estimate)
+    // Years the cash reserve can cover base spending (deterministic estimate, FIRST mode)
     let reserveYears = 0;
     {
       let rr = cashReserveAmt, ff = fixBase;
       while (rr >= ff && reserveYears < yrs) { rr -= ff; reserveYears++; ff *= (1.0 + infRate); }
     }
+    const modeLabel = curReserveMode === 'LATER' ? '後（投資優先・予備）' : '先（生活費先）';
     document.getElementById('lbl-reserve-info').textContent = reserveRatio > 0
-      ? `生活費を約 ${reserveYears} 年分カバー ｜ 投資元本 ${fmtCompact(investCap)}`
-      : `全額投資（リザーブ0）｜ 投資元本 ${fmtCompact(investCap)}`;
+      ? `${modeLabel} ｜ 生活費を約 ${reserveYears} 年分カバー ｜ 投資元本 ${fmtCompact(investCap)}`
+      : `${modeLabel} ｜ 全額投資 ｜ 投資元本 ${fmtCompact(investCap)}`;
 
     document.getElementById('lbl-fix').textContent = `${fmtUSD(fixBase)} /年`;
     document.getElementById('lbl-fix-mo').textContent = fmtUSD(fixBase / 12);
@@ -1170,7 +1197,7 @@
       cap, grossYld, vol, whtDrag, yrs,
       mode: curWd, fixBase, sweepRatio: sweepRat, pctRate, infRate,
       startAge, penStart, penAmt, l1Age, l1Amt, l2Age, l2Amt, careAmt,
-      reserveRatio
+      reserveRatio, reserveMode: curReserveMode
     };
     const res = evalMonteCarlo(baseParams, true);
 
@@ -1259,15 +1286,21 @@
     document.getElementById('kpi-bal-sub').textContent = `不運P10残高: ${fmtUSD(endP10)} (${((endP10/investCap)*100).toFixed(0)}%)`;
 
     // Build Annual Median Table & WHT / Tax-Free Benefit Totals
-    // Deterministic cash-reserve path (cash earns 0%, only depletes covering base need)
+    // Deterministic cash-reserve path (cash earns 0%)
+    // FIRST: reserve depletes covering base need each year. LATER: reserve is a backup — on the median path the portfolio meets the target, so reserve stays intact.
     const reservePath = [];
     {
       let rr = cashReserveAmt;
       for (let t = 0; t < yrs; t++) {
-        const infF = infRate === 0 ? 1.0 : Math.pow(1.0 + infRate, t);
-        const need = fixBase * infF + (startAge + t >= 80 ? careAmt * infF : 0);
-        rr = Math.max(0, rr - need);
-        reservePath.push(rr);
+        if (curReserveMode === 'LATER') {
+          // Backup mode: reserve not drawn on median path → stays at initial amount
+          reservePath.push(rr);
+        } else {
+          const infF = infRate === 0 ? 1.0 : Math.pow(1.0 + infRate, t);
+          const need = fixBase * infF + (startAge + t >= 80 ? careAmt * infF : 0);
+          rr = Math.max(0, rr - need);
+          reservePath.push(rr);
+        }
       }
     }
     const tableRows = [];
@@ -1307,8 +1340,8 @@
     // 8) Cash reserve KPI
     document.getElementById('kpi-reserve').textContent = `${Math.round(reserveRatio * 100)}% ／ ${fmtCompact(cashReserveAmt)}`;
     document.getElementById('kpi-reserve-sub').textContent = reserveRatio > 0
-      ? `生活費を約 ${reserveYears} 年分カバー ｜ 投資元本 ${fmtCompact(investCap)}`
-      : `全額投資 ｜ 投資元本 ${fmtCompact(investCap)}`;
+      ? `${modeLabel} ｜ 生活費を約 ${reserveYears} 年分カバー ｜ 投資元本 ${fmtCompact(investCap)}`
+      : `${modeLabel} ｜ 全額投資 ｜ 投資元本 ${fmtCompact(investCap)}`;
 
     // 5) Compute Sensitivity Curve across Gross Yields 3.5% .. 16.0% (step 0.5%)
     const sensPts = [];
@@ -1503,5 +1536,5 @@
   // Boot
   runSim();
 </script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a61ddb2e0c4357b3',t:'MTc5NTkxNTkyMQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a61ddb2e0c4357b3',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a61df1b7edccd78c',t:'MTc5NTkxNjg0NA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a61df1b7edccd78c',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
