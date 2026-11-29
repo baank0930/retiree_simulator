@@ -426,6 +426,12 @@
   }
   tr:hover td { background: #f8fbff; }
 
+  /* Compact cashflow table (narrow columns, short labels) */
+  .cf-table { font-size: 11.6px; }
+  .cf-table th, .cf-table td { padding: 4px 5px; }
+  .cf-table th { font-size: 10.6px; line-height: 1.25; }
+  .cf-table td { font-variant-numeric: tabular-nums; }
+
   .comp-3 {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
@@ -561,11 +567,10 @@
         </div>
       </div>
 
-      <!-- 4. Withdrawal Rule Selector (4 Couple Modes) -->
-      <div style="font-size:12px;font-weight:800;color:var(--ink-sub);margin-bottom:5px;">🧭 引き出しルール（4方式切替）</div>
+      <!-- 4. Withdrawal Rule Selector (FIX / PCT / HYB) -->
+      <div style="font-size:12px;font-weight:800;color:var(--ink-sub);margin-bottom:5px;">🧭 引き出しルール（3方式切替）</div>
       <div class="seg-group cols-2">
-        <button class="seg-btn green active" id="wd-SWEEP" onclick="setWdMode('SWEEP')">★夫婦最適：元金ガード<br><small style="font-weight:500;">最低額＋元金超過益を使切る</small></button>
-        <button class="seg-btn" id="wd-FIX" onclick="setWdMode('FIX')">① 定額引出<br><small style="font-weight:500;">毎年 決まった額を受取</small></button>
+        <button class="seg-btn green active" id="wd-FIX" onclick="setWdMode('FIX')">① 定額引出<br><small style="font-weight:500;">毎年 決まった額を受取</small></button>
         <button class="seg-btn" id="wd-PCT" onclick="setWdMode('PCT')">② 定率引出<br><small style="font-weight:500;">毎年 残高×○% を受取</small></button>
         <button class="seg-btn" id="wd-HYB" onclick="setWdMode('HYB')">③ 定率＋最低保証<br><small style="font-weight:500;">max(最低額, 残高×○%)</small></button>
       </div>
@@ -580,14 +585,35 @@
         <div class="sl-sub"><span>$4k</span><span>月 <strong id="lbl-fix-mo">$3,750</strong> (<span id="lbl-fix-hkd">¥562,500</span>)</span><span>$300k</span></div>
       </div>
 
-      <!-- 6. Excess Profit Sweep Ratio (Active in SWEEP mode) -->
-      <div class="slider-block" id="blk-sweep">
+      <!-- 6. FIX / VAL Two-Bucket Allocation -->
+      <div style="font-size:12px;font-weight:800;color:var(--ink-sub);margin-bottom:5px;">🗃️ FIX（安全）／ VAL（投資）二桶配分</div>
+      <div class="slider-block">
         <div class="sl-head">
-          <span class="sl-label">✨ 元金バッファ(108%)超過益の使い切り率</span>
-          <span class="sl-val" id="lbl-sweep">55% ボーナス引出</span>
+          <span class="sl-label">FIX桶 配分率（投資元本の内訳）</span>
+          <span class="sl-val" id="lbl-fixalloc">50% FIX ／ 50% VAL</span>
         </div>
-        <input type="range" id="sl-sweep" min="20" max="85" step="5" value="55" oninput="runSim()">
-        <div class="sl-sub"><span>20% (元金厚め)</span><span>50〜60% (丁度元金着地)</span><span>85% (全力消費)</span></div>
+        <input type="range" id="sl-fixalloc" min="0" max="100" step="5" value="50" oninput="runSim()">
+        <div class="sl-sub"><span>0% (全額VAL投資)</span><span>50% (半分ずつ)</span><span>100% (全額FIX)</span></div>
+      </div>
+      <div class="slider-block">
+        <div class="sl-head">
+          <span class="sl-label">FIX桶 想定利回り (年率・ネット)</span>
+          <span class="sl-val" id="lbl-fix-yld">2.0% /年</span>
+        </div>
+        <input type="range" id="sl-fix-yld" min="0" max="10" step="0.1" value="2.0" oninput="runSim()">
+        <div class="sl-sub"><span>0% (現金同等)</span><span>2% (預金・債券級)</span><span>10%</span></div>
+      </div>
+      <div class="slider-block">
+        <div class="sl-head">
+          <span class="sl-label">FIX桶 ボラティリティ</span>
+          <span class="sl-val" id="lbl-fix-vol">1.0%</span>
+        </div>
+        <input type="range" id="sl-fix-vol" min="0" max="10" step="0.5" value="1.0" oninput="runSim()">
+        <div class="sl-sub"><span>0% (元本確定型)</span><span>1% (低波動)</span><span>10%</span></div>
+      </div>
+      <div class="seg-group cols-2" style="margin-top:6px;">
+        <button class="seg-btn green" id="val-FIRST" onclick="setValMode('FIRST')">先：VAL（投資）から先に引き出し</button>
+        <button class="seg-btn active" id="val-LATER" onclick="setValMode('LATER')">後：FIX（安全）から先に、VALは最後に</button>
       </div>
 
       <!-- 7. Percentage Withdrawal Rate (Active in PCT / HYB mode) -->
@@ -714,7 +740,7 @@
           <div class="s" id="kpi-keep-sub">-</div>
         </div>
         <div class="kpi-card green">
-          <div class="k">③ 前半10年 平均手取り額 (ポートフォリオ引出)</div>
+          <div class="k">③ 前半10年 平均手取り額（総受取・リザーブ含む）</div>
           <div class="v" id="kpi-cf10">-</div>
           <div class="s" id="kpi-cf10-sub">-</div>
         </div>
@@ -743,6 +769,11 @@
           <div class="v" id="kpi-reserve">-</div>
           <div class="s" id="kpi-reserve-sub">-</div>
         </div>
+        <div class="kpi-card purple">
+          <div class="k">⑨ FIX／VAL 二桶配分（投資元本の内訳・引出順）</div>
+          <div class="v" id="kpi-bucket">-</div>
+          <div class="s" id="kpi-bucket-sub">-</div>
+        </div>
       </div>
 
       <!-- Chart 1: 30-Year Balance Trajectory vs Principal Target Line -->
@@ -753,6 +784,8 @@
             <span><i class="leg-dot" style="background:#059669;"></i>残高 中央値 (P50)</span>
             <span><i class="leg-dot" style="background:rgba(16,185,129,0.20);border:1px solid #10b981;"></i>P10〜P75 確率帯</span>
             <span><i class="leg-dot" style="background:#dc2626;"></i>不運な下位10% (P10)</span>
+            <span><i class="leg-dot" style="background:#b45309;"></i>FIX桶 残高 (中央値)</span>
+            <span><i class="leg-dot" style="background:#1d4ed8;"></i>VAL桶 残高 (中央値)</span>
             <span><i class="leg-dot" style="background:#1e3a8a;"></i>🎯 初期元金100%キープ線</span>
           </div>
         </div>
@@ -793,26 +826,27 @@
   <!-- ===================================================================== -->
   <section class="section-full">
     <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;">
-      <h2 style="margin:0;font-size:17px;color:var(--navy);">📋 30年間（2026–2055）年次キャッシュフロー＆元金維持率明細テーブル</h2>
-      <span style="font-size:12px;color:var(--muted);font-weight:600;">※1 USD = 150 JPY 換算併記 ｜ 対元金比 100%以上＝初期元金キープ達成</span>
+      <h2 style="margin:0;font-size:17px;color:var(--navy);">📋 30年間（2026–2055）年次キャッシュフロー明細</h2>
+      <span style="font-size:12px;color:var(--muted);font-weight:600;">※1 USD=150 JPY ｜ 元金比100%以上＝キープ達成</span>
     </div>
     <div class="table-wrap">
-      <table>
+      <table class="cf-table">
         <thead>
           <tr>
-            <th>年 (経過)</th>
-            <th>年齢</th>
-            <th>期首残高 (中央値)</th>
-            <th>手取り配当</th>
-            <th style="color:#047857;">非課税ETF売却</th>
-            <th style="color:#7c3aed;">年金・一括<br>(元本に組み込み)</th>
-            <th style="color:#b45309;">介護加算</th>
-            <th style="color:#0e7490;">現金リザーブ<br>残高 (中央値)</th>
-            <th style="background:#ecfdf5;color:#065f46;">年間手取り額 (中央値)</th>
-            <th style="background:#ecfdf5;color:#065f46;">月額換算 (USD / JPY)</th>
-            <th>期末残高 (中央値)</th>
-            <th>対元金維持率</th>
-            <th style="color:#b91c1c;">不運P10 期末残高</th>
+            <th>年・年齢</th>
+            <th>期首残高</th>
+            <th>配当</th>
+            <th style="color:#047857;">ETF売却</th>
+            <th style="color:#7c3aed;">年金・一括</th>
+            <th style="color:#b45309;">介護</th>
+            <th style="color:#0e7490;">リザーブ残高</th>
+            <th style="color:#b45309;">FIX残高</th>
+            <th style="color:#1d4ed8;">VAL残高</th>
+            <th style="background:#ecfdf5;color:#065f46;">年間手取り</th>
+            <th style="background:#ecfdf5;color:#065f46;">月額</th>
+            <th>期末残高</th>
+            <th>元金比</th>
+            <th style="color:#b91c1c;">P10期末</th>
           </tr>
         </thead>
         <tbody id="cf-tbody"></tbody>
@@ -855,10 +889,10 @@
 </main>
 
 <script>
-  let curWd = 'SWEEP';
+  let curWd = 'FIX';
   let curReserveMode = 'FIRST'; // FIRST: reserve covers base need first | LATER: portfolio first, reserve as backup
+  let curValMode = 'LATER';    // FIRST: VAL (investment) draws first | LATER: FIX (safe) draws first, VAL last
   const JPY_RATE = 150;  // 1 USD = 150 JPY (表示用。必要に応じ変更)
-  const BUFFER_MULT = 1.08; // 8% cushion above principal before sweeping excess gains
 
   function mulberry32(a) {
     return function() {
@@ -940,20 +974,28 @@
 
   function setWdMode(m) {
     curWd = m;
-    ['SWEEP', 'FIX', 'PCT', 'HYB'].forEach(k => {
+    ['FIX', 'PCT', 'HYB'].forEach(k => {
       const btn = document.getElementById('wd-' + k);
       btn.classList.toggle('active', k === m);
-      btn.classList.toggle('green', k === m && k === 'SWEEP');
+      btn.classList.toggle('green', k === m && k === 'FIX');
     });
     document.getElementById('blk-fix').classList.toggle('disabled', m === 'PCT');
     document.getElementById('blk-inf').classList.toggle('disabled', m === 'PCT');
-    document.getElementById('blk-sweep').classList.toggle('disabled', m !== 'SWEEP');
     document.getElementById('blk-pct').classList.toggle('disabled', m !== 'PCT' && m !== 'HYB');
 
     const titleFix = document.getElementById('title-fix');
-    if (m === 'SWEEP') titleFix.textContent = '年間 ベース最低引出額 (不調年の下限保証)';
-    else if (m === 'HYB') titleFix.textContent = '年間 最低保証フロア額 (手取り下限)';
+    if (m === 'HYB') titleFix.textContent = '年間 最低保証フロア額 (手取り下限)';
     else titleFix.textContent = '年間 定額引出額 (手取り)';
+    runSim();
+  }
+
+  function setValMode(m) {
+    curValMode = m;
+    ['FIRST', 'LATER'].forEach(k => {
+      const btn = document.getElementById('val-' + k);
+      btn.classList.toggle('active', k === m);
+      btn.classList.toggle('green', k === m && k === 'FIRST');
+    });
     runSim();
   }
 
@@ -973,7 +1015,9 @@
     document.getElementById('sl-cap').value = 1000000;
     document.getElementById('sl-reserve').value = 20;
     document.getElementById('sl-fix').value = 45000;
-    document.getElementById('sl-sweep').value = 55;
+    document.getElementById('sl-fixalloc').value = 50;
+    document.getElementById('sl-fix-yld').value = 2.0;
+    document.getElementById('sl-fix-vol').value = 1.0;
     document.getElementById('sl-pct').value = 6.0;
     document.getElementById('sl-inf').value = 0.0;
     document.getElementById('sl-yrs').value = 30;
@@ -986,48 +1030,57 @@
     document.getElementById('sl-l2-age').value = 90;
     document.getElementById('sl-l2-amt').value = 0;
     document.getElementById('sl-care').value = 0;
-    setWdMode('SWEEP');
+    setWdMode('FIX');
+    setValMode('LATER');
   }
 
   // Core Monte Carlo evaluator (supports sampleN=2000 for main KPIs & sampleN=400 for ultra-fast 60fps solvers/curves)
   function evalMonteCarlo(params, fullTrack, sampleN = MC_N) {
-    const { cap, grossYld, vol, whtDrag, yrs, mode, fixBase, sweepRatio, pctRate, infRate,
-            startAge, penStart, penAmt, l1Age, l1Amt, l2Age, l2Amt, careAmt, reserveRatio, reserveMode } = params;
-    // Split initial principal into investment principal + cash reserve (cash earns 0%, only depletes)
+    const { cap, grossYld, vol, whtDrag, yrs, mode, fixBase, pctRate, infRate,
+            startAge, penStart, penAmt, l1Age, l1Amt, l2Age, l2Amt, careAmt,
+            reserveRatio, reserveMode, fixAlloc, fixYld, fixVol, valMode } = params;
+    // Split initial principal: cash reserve (0% interest, depletes only) + FIX bucket + VAL bucket
     const investCap = cap * (1.0 - reserveRatio);
     const cashReserve0 = cap * reserveRatio;
+    const fixCap = investCap * fixAlloc;
+    const valCap = investCap * (1.0 - fixAlloc);
     const netMu = grossYld - whtDrag;
-    const logDrift = Math.log(Math.max(0.01, 1.0 + netMu)) - 0.5 * vol * vol;
+    const logDriftVal = Math.log(Math.max(0.01, 1.0 + netMu)) - 0.5 * vol * vol;
+    const logDriftFix = Math.log(Math.max(0.01, 1.0 + fixYld)) - 0.5 * fixVol * fixVol;
 
     const endBals = new Float64Array(sampleN);
     let ruinCnt = 0;
     let keepCnt = 0;
 
-    let balPaths = null, cfPaths = null, extPaths = null, carePaths = null, totCFSample = null, cf10Sample = null, minCFSample = null;
+    let balPaths = null, fixPaths = null, valPaths = null, cfPaths = null, recPaths = null, extPaths = null, carePaths = null, totCFSample = null, cf10Sample = null, minCFSample = null;
     if (fullTrack) {
       balPaths = Array.from({ length: yrs + 1 }, () => new Float64Array(sampleN));
+      fixPaths = Array.from({ length: yrs + 1 }, () => new Float64Array(sampleN));
+      valPaths = Array.from({ length: yrs + 1 }, () => new Float64Array(sampleN));
       cfPaths  = Array.from({ length: yrs }, () => new Float64Array(sampleN));
+      recPaths = Array.from({ length: yrs }, () => new Float64Array(sampleN));
       extPaths = Array.from({ length: yrs }, () => new Float64Array(sampleN));
       carePaths = Array.from({ length: yrs }, () => new Float64Array(sampleN));
       totCFSample = new Float64Array(sampleN);
       cf10Sample  = new Float64Array(sampleN);
       minCFSample = new Float64Array(sampleN);
       minCFSample.fill(1e15);
-      for (let s = 0; s < sampleN; s++) balPaths[0][s] = investCap;
+      for (let s = 0; s < sampleN; s++) {
+        balPaths[0][s] = investCap; fixPaths[0][s] = fixCap; valPaths[0][s] = valCap;
+      }
     }
 
     const firstN = Math.min(10, yrs);
-    const guardMults = new Float64Array(yrs);
-    const floorVals  = new Float64Array(yrs);
+    const floorVals = new Float64Array(yrs);
     for (let t = 0; t < yrs; t++) {
       const infF = infRate === 0 ? 1.0 : Math.pow(1.0 + infRate, t);
-      floorVals[t]  = fixBase * infF;
-      guardMults[t] = investCap * infF * BUFFER_MULT;
+      floorVals[t] = fixBase * infF;
     }
 
     const CARE_START = 80; // long-term care escalation kicks in from this age
     for (let s = 0; s < sampleN; s++) {
-      let b = investCap;
+      let fixBal = fixCap;
+      let valBal = valCap;
       let cashReserve = cashReserve0;
       let ruined = false;
       for (let t = 0; t < yrs; t++) {
@@ -1041,19 +1094,19 @@
         if (age === l1Age) lump += l1Amt;                 // lump 1: one-off nominal
         if (age === l2Age) lump += l2Amt;                 // lump 2: one-off nominal
         const ext = pen + lump;
-        b = b + ext;                                     // 元本に組み込み（年初加算・運用参加）
+        valBal = valBal + ext;                            // 元本に組み込み（年初加算・VAL運用参加）
         const careCost = age >= CARE_START ? careAmt * infF : 0; // care: inflation-indexed
 
-        const r = Math.exp(logDrift + vol * Z_MAT[t][s]) - 1.0;
-        const bPre = b * (1.0 + r);
+        // --- Grow both buckets with the same market shock (different drift/vol per bucket) ---
+        const z = Z_MAT[t][s];
+        const valPre = valBal * Math.exp(logDriftVal + vol * z);
+        const fixPre = fixBal * Math.exp(logDriftFix + fixVol * z);
+        const bPre = valPre + fixPre;                   // combined portfolio balance (base for PCT/HYB targets)
 
         const need = floorNow + careCost;
 
         let tgtCF = 0;
-        if (mode === 'SWEEP') {
-          const excess = bPre > guardMults[t] ? (bPre - guardMults[t]) : 0;
-          tgtCF = need + sweepRatio * excess;
-        } else if (mode === 'FIX') {
+        if (mode === 'FIX') {
           tgtCF = need;
         } else if (mode === 'PCT') {
           tgtCF = bPre * pctRate + careCost;
@@ -1062,30 +1115,46 @@
           tgtCF = (need > pCF ? need : pCF);
         }
 
-        // Cash reserve withdrawal order: FIRST = reserve covers base need first; LATER = portfolio first, reserve only as backup
-        let fromReserve = 0, draw = tgtCF, actCF;
+        // Cash reserve withdrawal order: FIRST = reserve covers base need first; LATER = portfolio first, reserve as backup
+        let fromReserve = 0, portfolioDraw;
         if (reserveMode === 'LATER') {
           // Portfolio draws first; reserve covers any shortfall when portfolio is insufficient
-          actCF = bPre < tgtCF ? bPre : tgtCF;
-          const shortfall = tgtCF - actCF;
+          portfolioDraw = bPre < tgtCF ? bPre : tgtCF;
+          const shortfall = tgtCF - portfolioDraw;
           fromReserve = Math.min(cashReserve, shortfall);
           cashReserve -= fromReserve;
-          b = bPre > actCF ? (bPre - actCF) : 0;
         } else {
-          // FIRST: reserve covers base need first; portfolio provides the remainder (incl. sweep bonus)
+          // FIRST: reserve covers base need first; portfolio provides the remainder
           fromReserve = Math.min(cashReserve, need);
           cashReserve -= fromReserve;
-          draw = Math.max(0, tgtCF - fromReserve);
-          actCF = bPre < draw ? bPre : draw;
-          b = bPre > actCF ? (bPre - actCF) : 0;
+          portfolioDraw = Math.max(0, tgtCF - fromReserve);
         }
-        if (b <= 100 && cashReserve <= 0) ruined = true;
+
+        // Split the portfolio draw between FIX and VAL per valMode
+        let drawVal = 0, drawFix = 0;
+        if (valMode === 'FIRST') {
+          // VAL (investment) draws first; FIX covers the remainder
+          drawVal = Math.min(valPre, portfolioDraw);
+          drawFix = Math.min(fixPre, portfolioDraw - drawVal);
+        } else {
+          // FIX (safe) draws first; VAL covers the remainder
+          drawFix = Math.min(fixPre, portfolioDraw);
+          drawVal = Math.min(valPre, portfolioDraw - drawFix);
+        }
+        valBal = valPre - drawVal;
+        fixBal = fixPre - drawFix;
+        const actCF = drawVal + drawFix;
+
+        if (valBal <= 100 && fixBal <= 100 && cashReserve <= 0) ruined = true;
 
         const received = actCF + fromReserve;
 
         if (fullTrack) {
-          balPaths[t + 1][s] = b;
+          balPaths[t + 1][s] = valBal + fixBal;
+          fixPaths[t + 1][s] = fixBal;
+          valPaths[t + 1][s] = valBal;
           cfPaths[t][s] = actCF;
+          recPaths[t][s] = received;
           extPaths[t][s] = ext;
           carePaths[t][s] = careCost;
           totCFSample[s] += received;
@@ -1093,17 +1162,17 @@
           if (received < minCFSample[s]) minCFSample[s] = received;
         }
       }
-      endBals[s] = b;
+      endBals[s] = valBal + fixBal;
       if (ruined) ruinCnt++;
-      if (b >= investCap * 0.999) keepCnt++;
+      if ((valBal + fixBal) >= investCap * 0.999) keepCnt++;
     }
 
     return {
       survPct: ((sampleN - ruinCnt) / sampleN) * 100.0,
       keepPct: (keepCnt / sampleN) * 100.0,
       endBals,
-      balPaths,
-      cfPaths,
+      balPaths, fixPaths, valPaths,
+      cfPaths, recPaths,
       extPaths,
       carePaths,
       totCFSample,
@@ -1120,7 +1189,9 @@
     const investCap = cap * (1.0 - reserveRatio);
     const cashReserveAmt = cap * reserveRatio;
     const fixBase  = parseFloat(document.getElementById('sl-fix').value);
-    const sweepRat = parseFloat(document.getElementById('sl-sweep').value) / 100.0;
+    const fixAlloc = parseFloat(document.getElementById('sl-fixalloc').value) / 100.0;
+    const fixYld   = parseFloat(document.getElementById('sl-fix-yld').value) / 100.0;
+    const fixVol   = parseFloat(document.getElementById('sl-fix-vol').value) / 100.0;
     const pctRate  = parseFloat(document.getElementById('sl-pct').value) / 100.0;
     const infRate  = parseFloat(document.getElementById('sl-inf').value) / 100.0;
     const yrs      = parseInt(document.getElementById('sl-yrs').value, 10);
@@ -1168,6 +1239,8 @@
       let rr = cashReserveAmt, ff = fixBase;
       while (rr >= ff && reserveYears < yrs) { rr -= ff; reserveYears++; ff *= (1.0 + infRate); }
     }
+    const fixCapAmt = investCap * fixAlloc;
+    const valCapAmt = investCap * (1.0 - fixAlloc);
     const modeLabel = curReserveMode === 'LATER' ? '後（投資優先・予備）' : '先（生活費先）';
     document.getElementById('lbl-reserve-info').textContent = reserveRatio > 0
       ? `${modeLabel} ｜ 生活費を約 ${reserveYears} 年分カバー ｜ 投資元本 ${fmtCompact(investCap)}`
@@ -1176,7 +1249,9 @@
     document.getElementById('lbl-fix').textContent = `${fmtUSD(fixBase)} /年`;
     document.getElementById('lbl-fix-mo').textContent = fmtUSD(fixBase / 12);
     document.getElementById('lbl-fix-hkd').textContent = `¥${Math.round((fixBase / 12) * JPY_RATE).toLocaleString()}`;
-    document.getElementById('lbl-sweep').textContent = `${Math.round(sweepRat * 100)}% ボーナス引出`;
+    document.getElementById('lbl-fixalloc').textContent = `${Math.round(fixAlloc * 100)}% FIX ／ ${Math.round((1 - fixAlloc) * 100)}% VAL`;
+    document.getElementById('lbl-fix-yld').textContent = `${(fixYld * 100).toFixed(1)}% /年`;
+    document.getElementById('lbl-fix-vol').textContent = `${(fixVol * 100).toFixed(1)}%`;
     document.getElementById('lbl-pct').textContent = `${(pctRate * 100).toFixed(2)}% /年`;
     document.getElementById('lbl-inf').textContent = infRate === 0 ? '0.0% (名目固定)' : `+${(infRate * 100).toFixed(1)}% /年`;
     document.getElementById('lbl-yrs').textContent = `${yrs}年間 (2026–${2026 + yrs - 1})`;
@@ -1195,9 +1270,10 @@
     // 1) Main 2,000-path Monte Carlo Run
     const baseParams = {
       cap, grossYld, vol, whtDrag, yrs,
-      mode: curWd, fixBase, sweepRatio: sweepRat, pctRate, infRate,
+      mode: curWd, fixBase, pctRate, infRate,
       startAge, penStart, penAmt, l1Age, l1Amt, l2Age, l2Amt, careAmt,
-      reserveRatio, reserveMode: curReserveMode
+      reserveRatio, reserveMode: curReserveMode,
+      fixAlloc, fixYld, fixVol, valMode: curValMode
     };
     const res = evalMonteCarlo(baseParams, true);
 
@@ -1215,6 +1291,13 @@
       medExt.push(pctile(res.extPaths[t], 0.50));
       medCare.push(pctile(res.carePaths[t], 0.50));
     }
+    const medFix = [], medVal = [];
+    for (let t = 0; t <= yrs; t++) {
+      medFix.push(pctile(res.fixPaths[t], 0.50));
+      medVal.push(pctile(res.valPaths[t], 0.50));
+    }
+    const medRec = [];
+    for (let t = 0; t < yrs; t++) medRec.push(pctile(res.recPaths[t], 0.50));
 
     // 2) Fast Binary Search Solver A: Max Fixed Annual Spending to Keep Principal >= 100% at Year `yrs` (50% median & 80% safe)
     function solveMaxFixForKeep(targetKeepProb) {
@@ -1248,7 +1331,7 @@
     document.getElementById('sol-max-cf-sub').textContent = `80%確率で元金キープ上限: ${fmtUSD(maxFixSafe)}/年 ｜ 50%中央値上限: ${fmtUSD(maxFixMed)}/年`;
 
     document.getElementById('sol-req-yld').textContent = `必要グロス利回り: ${(reqYldSafe * 100).toFixed(2)}% (80%安全達成)`;
-    document.getElementById('sol-req-yld-sub').textContent = `ベース額 ${fmtUSD(fixBase)}/年 を${yrs}年引出し元金維持 → 中央値ベースなら ${(reqYldMed * 100).toFixed(2)}% で達成`;
+    document.getElementById('sol-req-yld-sub').textContent = `ベース額 ${fmtUSD(fixBase)}/年 を${yrs}年引出し元金維持 → VAL投資利回りなら ${(reqYldMed * 100).toFixed(2)}% で達成`;
 
     // 4) Update 6 KPI Cards
     const cf10Med  = pctile(res.cf10Sample, 0.50);
@@ -1277,7 +1360,7 @@
     document.getElementById('kpi-cf10').textContent = `${fmtUSD(cf10Med)} /年`;
     document.getElementById('kpi-cf10-sub').textContent = `月 ${fmtUSD(cf10Med/12)} (約 ¥${Math.round((cf10Med/12)*JPY_RATE).toLocaleString()}/月)`;
 
-    document.getElementById('kpi-cftot-title').textContent = `④ ${yrs}年間 夫婦累計手取り受取総額`;
+    document.getElementById('kpi-cftot-title').textContent = `④ ${yrs}年間 夫婦累計手取り受取総額（リザーブ引出含む）`;
     document.getElementById('kpi-cftot').textContent = fmtUSD(cfTotMed);
     document.getElementById('kpi-cftot-sub').textContent = `元金の ${(cfTotMed / cap).toFixed(2)}倍 を人生で消費 (P10累計: ${fmtCompact(cfTotP10)})`;
 
@@ -1323,7 +1406,9 @@
         idx: t + 1,
         startB, nDiv, wht, sellETF, ext, care, cf, endB,
         resBal: reservePath[t],
-        total: cf,
+        fixBal: medFix[t + 1],
+        valBal: medVal[t + 1],
+        total: medRec[t],
         keepPctRow: (endB / investCap) * 100.0,
         p10End: p10Bal[t + 1]
       });
@@ -1339,9 +1424,12 @@
 
     // 8) Cash reserve KPI
     document.getElementById('kpi-reserve').textContent = `${Math.round(reserveRatio * 100)}% ／ ${fmtCompact(cashReserveAmt)}`;
-    document.getElementById('kpi-reserve-sub').textContent = reserveRatio > 0
-      ? `${modeLabel} ｜ 生活費を約 ${reserveYears} 年分カバー ｜ 投資元本 ${fmtCompact(investCap)}`
-      : `${modeLabel} ｜ 全額投資 ｜ 投資元本 ${fmtCompact(investCap)}`;
+    document.getElementById('kpi-reserve-sub').textContent = `${modeLabel} ｜ 生活費を約 ${reserveYears} 年分カバー`;
+
+    // 9) FIX / VAL bucket KPI
+    const valModeLabel = curValMode === 'FIRST' ? 'VAL先（投資から先に引出）' : 'VAL後（FIXから先に引出）';
+    document.getElementById('kpi-bucket').textContent = `FIX ${fmtCompact(fixCapAmt)} ／ VAL ${fmtCompact(valCapAmt)}`;
+    document.getElementById('kpi-bucket-sub').textContent = `${Math.round(fixAlloc * 100)}% / ${Math.round((1 - fixAlloc) * 100)}% 配分 ｜ 引出順: ${valModeLabel}`;
 
     // 5) Compute Sensitivity Curve across Gross Yields 3.5% .. 16.0% (step 0.5%)
     const sensPts = [];
@@ -1351,8 +1439,8 @@
     }
 
     // 6) Render All 3 SVG Charts + Annual Table
-    document.getElementById('ch1-title').textContent = `📈 ${yrs}年間の資産残高推移（モンテカルロ2,000通り ＆ 🎯投資元金 ${fmtCompact(investCap)} キープ線）`;
-    renderBalanceSVG(yrs, investCap, medBal, p10Bal, p75Bal, startAge);
+    document.getElementById('ch1-title').textContent = `📈 ${yrs}年間の資産残高推移（モンテカルロ2,000通り ｜ FIX／VAL二桶 ＆ 🎯投資元金 ${fmtCompact(investCap)} キープ線）`;
+    renderBalanceSVG(yrs, investCap, medBal, p10Bal, p75Bal, medFix, medVal, startAge);
     renderSensitivitySVG(sensPts, grossYld * 100.0, res.survPct, res.keepPct);
     renderCFSVG(tableRows);
 
@@ -1360,16 +1448,17 @@
       const kColor = r.keepPctRow >= 100 ? '#047857' : '#b91c1c';
       return `
         <tr>
-          <td><strong>${r.yr}</strong> <small style="color:#64748b;">(${r.idx}年目)</small></td>
-          <td><strong>${r.age}歳</strong></td>
+          <td><strong>${r.yr}</strong> <small style="color:#64748b;">${r.age}歳</small></td>
           <td>${fmtUSD(r.startB)}</td>
           <td style="color:#1d4ed8;">${fmtUSD(r.nDiv)}</td>
           <td style="color:#047857;font-weight:700;">${fmtUSD(r.sellETF)}</td>
           <td style="color:#7c3aed;font-weight:700;">${r.ext > 0 ? fmtUSD(r.ext) : '—'}</td>
           <td style="color:#b45309;font-weight:700;">${r.care > 0 ? fmtUSD(r.care) : '—'}</td>
           <td style="color:#0e7490;font-weight:700;">${fmtUSD(r.resBal)}</td>
+          <td style="color:#b45309;font-weight:700;">${fmtUSD(r.fixBal)}</td>
+          <td style="color:#1d4ed8;font-weight:700;">${fmtUSD(r.valBal)}</td>
           <td style="background:#f0fdf4;color:#065f46;font-weight:800;">${fmtUSD(r.total)}</td>
-          <td style="background:#f0fdf4;color:#065f46;">${fmtUSD(r.total/12)} <small style="color:#64748b;">(¥${Math.round((r.total/12)*JPY_RATE).toLocaleString()})</small></td>
+          <td style="background:#f0fdf4;color:#065f46;">${fmtUSD(r.total/12)} <small style="color:#64748b;">¥${(r.total/12*JPY_RATE/1000).toFixed(1)}k</small></td>
           <td><strong>${fmtUSD(r.endB)}</strong></td>
           <td style="font-weight:800;color:${kColor};">${r.keepPctRow.toFixed(1)}%</td>
           <td style="color:#b91c1c;font-weight:700;">${fmtUSD(r.p10End)}</td>
@@ -1378,7 +1467,7 @@
     }).join('');
   }
 
-  function renderBalanceSVG(yrs, cap, med, p10, p75, startAge) {
+  function renderBalanceSVG(yrs, cap, med, p10, p75, medFix, medVal, startAge) {
     const W = 780, H = 265;
     const padL = 68, padR = 24, padT = 18, padB = 34;
     const plotW = W - padL - padR;
@@ -1416,6 +1505,8 @@
 
     const medPts = med.map((v, i) => `${xOf(i).toFixed(1)},${yOf(v).toFixed(1)}`).join(' ');
     const p10Pts = p10.map((v, i) => `${xOf(i).toFixed(1)},${yOf(v).toFixed(1)}`).join(' ');
+    const fixPts = medFix.map((v, i) => `${xOf(i).toFixed(1)},${yOf(v).toFixed(1)}`).join(' ');
+    const valPts = medVal.map((v, i) => `${xOf(i).toFixed(1)},${yOf(v).toFixed(1)}`).join(' ');
 
     document.getElementById('svg-balance-wrap').innerHTML = `
       <svg viewBox="0 0 ${W} ${H}" width="100%" height="auto">
@@ -1425,6 +1516,8 @@
         <polygon points="${topPts} ${botPts}" fill="rgba(16, 185, 129, 0.16)"/>
         <polyline fill="none" stroke="#dc2626" stroke-width="2.1" points="${p10Pts}"/>
         <polyline fill="none" stroke="#059669" stroke-width="3.2" points="${medPts}"/>
+        <polyline fill="none" stroke="#b45309" stroke-width="1.8" stroke-dasharray="5,4" points="${fixPts}"/>
+        <polyline fill="none" stroke="#1d4ed8" stroke-width="1.8" stroke-dasharray="5,4" points="${valPts}"/>
       </svg>
     `;
   }
@@ -1536,5 +1629,5 @@
   // Boot
   runSim();
 </script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a61df1b7edccd78c',t:'MTc5NTkxNjg0NA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a61df1b7edccd78c',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a61edf3f6cd9e3a3',t:'MTc5NTkyNjU3Mw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a61edf3f6cd9e3a3',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
